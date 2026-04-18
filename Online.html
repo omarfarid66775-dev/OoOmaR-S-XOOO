@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Savage Overdrive - Ultimate Online</title>
+    
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+
+    <style>
+        :root {
+            --menu-red: #ff0055;
+            --neon-purple: #bc13fe;
+            --neon-pink: #ffffff;
+            --neon-cyan: #00f3ff;
+            --game-line: #50a;
+            --mystery-gold: #ffcc00;
+            --bg-dark: #05060a;
+            --danger: #ff0000;
+            --glass: rgba(255, 255, 255, 0.05);
+        }
+
+        body {
+            background-color: var(--bg-dark);
+            background-image: radial-gradient(var(--neon-purple) 0.5px, transparent 0.5px);
+            background-size: 30px 30px;
+            color: white; font-family: 'Segoe UI', sans-serif;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            min-height: 100vh; margin: 0; overflow: hidden;
+            transition: 0.3s ease;
+        }
+
+        /* --- الشغل العالي (UI) --- */
+        .battle-header {
+            font-size: 2.2rem; font-weight: 900; letter-spacing: 3px;
+            background: linear-gradient(to right, var(--neon-cyan), var(--neon-purple), var(--menu-red));
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+            text-shadow: 0 0 20px rgba(188, 19, 254, 0.3);
+            margin-bottom: 20px; animation: glowPulse 2s infinite;
+        }
+        @keyframes glowPulse { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.5); } }
+
+        .neon-container {
+            background: rgba(255, 255, 255, 0.02); padding: 40px; border-radius: 30px;
+            backdrop-filter: blur(20px); border: 1px solid rgba(188, 19, 254, 0.3);
+            text-align: center; box-shadow: 0 0 50px rgba(0,0,0,0.8); width: 320px;
+        }
+
+        .btn-neon {
+            width: 100%; padding: 15px; margin: 12px 0; background: transparent;
+            border: 2px solid var(--neon-purple); color: white; border-radius: 12px;
+            font-weight: 900; cursor: pointer; transition: 0.3s;
+        }
+        .btn-neon:hover { background: var(--neon-purple); box-shadow: 0 0 20px var(--neon-purple); transform: scale(1.03); }
+
+        .room-input {
+            width: 85%; padding: 14px; background: rgba(0,0,0,0.4); border: 1px solid var(--neon-cyan);
+            border-radius: 10px; color: white; font-size: 1.5rem; text-align: center; margin: 10px 0; outline: none;
+        }
+
+        /* --- Gameplay (Mystery & Nomad) --- */
+        .timer-container { width: 300px; height: 4px; background: rgba(255,255,255,0.1); border-radius: 10px; margin-bottom: 15px; display: none; }
+        #timer-bar { height: 100%; width: 100%; background: var(--neon-cyan); transition: width 0.1s linear; }
+
+        .stage { position: relative; width: 350px; height: 350px; display: flex; align-items: center; justify-content: center; }
+        .game-grid { display: grid; grid-template-columns: repeat(3, 105px); grid-template-rows: repeat(3, 105px); gap: 12px; z-index: 10; }
+        .micro-cell { 
+            background: #111421; width: 100%; height: 100%; display: flex; 
+            align-items: center; justify-content: center; border-radius: 8px; 
+            font-weight: bold; cursor: pointer; transition: 0.3s; font-size: 1.5rem;
+        }
+        .active-macro { box-shadow: 0 0 15px var(--neon-purple); border: 1px solid var(--neon-purple); }
+        .mystery-box { background: var(--mystery-gold) !important; color: black !important; box-shadow: 0 0 15px var(--mystery-gold); }
+        .fade-out { opacity: 0.3; transform: scale(0.8); }
+
+        .color-X { color: var(--neon-pink); text-shadow: 0 0 10px var(--neon-pink); }
+        .color-O { color: var(--game-line); text-shadow: 0 0 10px var(--game-line); }
+
+        #mode-selection, #room-screen, #wait-screen, #game-screen { display: none; }
+        #mode-selection { display: block; }
+
+        #mysteryOverlay { 
+            position: fixed; inset: 0; background: rgba(0,0,0,0.9); 
+            display: none; flex-direction: column; align-items: center; justify-content: center; z-index: 100;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="mode-selection" class="neon-container">
+        <h2 class="battle-header">SELECT MODE</h2>
+        <button class="btn-neon" onclick="setMode('classic')">CLASSIC ONLINE</button>
+        <button class="btn-neon" style="border-color: var(--mystery-gold);" onclick="setMode('mystery')">MYSTERY ONLINE</button>
+        <button class="btn-neon" style="border-color: var(--neon-cyan);" onclick="setMode('nomad')">NOMAD ONLINE</button>
+    </div>
+
+    <div id="room-screen" class="neon-container">
+        <h1 class="battle-header">ONLINE BATTLE</h1>
+        <p style="font-size: 0.8rem; color: #888;">READY FOR THE CHALLENGE?</p>
+        <button class="btn-neon" onclick="createRoom()">CREATE ROOM</button>
+        <div style="margin: 10px; color: var(--neon-purple);">OR</div>
+        <input type="number" id="room-input" class="room-input" placeholder="0000">
+        <button class="btn-neon" style="border-color: var(--neon-cyan);" onclick="joinRoom()">JOIN MATCH</button>
+    </div>
+
+    <div id="wait-screen" class="neon-container">
+        <div style="color: var(--neon-cyan); font-weight: bold;">BATTLE CODE</div>
+        <h1 id="room-display" style="font-size: 4rem; margin: 10px 0;">....</h1>
+        <p>WAITING FOR FRIEND...</p>
+    </div>
+
+    <div id="game-screen">
+        <div class="timer-container" id="t-container"><div id="timer-bar"></div></div>
+        <div id="commentary" style="text-align:center; font-weight:900; margin-bottom:15px; height: 30px;">READY?</div>
+        <div class="stage">
+            <div id="mainGrid" class="game-grid"></div>
+        </div>
+    </div>
+
+    <div id="mysteryOverlay">
+        <div style="font-size: 5rem;">🎁</div>
+        <div id="mysteryText" style="color: var(--mystery-gold); font-weight: bold;">DECODING...</div>
+    </div>
+
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyCtDlSEnVV26SryyLZmzBlWxu0uA4IPiUE",
+            authDomain: "omarfarid-1af0c.firebaseapp.com",
+            databaseURL: "https://omarfarid-1af0c-default-rtdb.firebaseio.com",
+            projectId: "omarfarid-1af0c",
+            storageBucket: "omarfarid-1af0c.firebasestorage.app",
+            messagingSenderId: "1026936277627",
+            appId: "1:1026936277627:web:30e2ed7b571cf96952b0de"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        let gameID, myRole, currentMode;
+        let timerInterval;
+
+        function setMode(mode) {
+            currentMode = mode;
+            document.getElementById('mode-selection').style.display = 'none';
+            document.getElementById('room-screen').style.display = 'block';
+        }
+
+        function createRoom() {
+            gameID = Math.floor(1000 + Math.random() * 9000).toString();
+            myRole = 'X';
+            document.getElementById('room-screen').style.display = 'none';
+            document.getElementById('wait-screen').style.display = 'block';
+            document.getElementById('room-display').innerText = gameID;
+            db.ref('rooms/' + gameID).set({
+                status: 'waiting', turn: 'X', mode: currentMode,
+                board: Array(9).fill(''), winners: Array(9).fill(''),
+                xMoves: [], oMoves: [], moveCount: 0, effect: 'none'
+            }).then(() => listen());
+        }
+
+        function joinRoom() {
+            gameID = document.getElementById('room-input').value;
+            db.ref('rooms/' + gameID).once('value', snap => {
+                if(snap.exists()) {
+                    myRole = 'O';
+                    db.ref('rooms/' + gameID).update({ status: 'playing' });
+                    listen();
+                } else alert("CODE NOT FOUND!");
+            });
+        }
+
+        function listen() {
+            db.ref('rooms/' + gameID).on('value', snap => {
+                const data = snap.val();
+                if(!data) return;
+                if(data.status === 'playing') {
+                    document.getElementById('room-screen').style.display = 'none';
+                    document.getElementById('wait-screen').style.display = 'none';
+                    document.getElementById('game-screen').style.display = 'block';
+                    if(data.mode === 'mystery') document.getElementById('t-container').style.display = 'block';
+                    render(data);
+                }
+                if(data.finalWinner) { alert(data.finalWinner + " WON!"); location.reload(); }
+            });
+        }
+
+        function render(data) {
+            const grid = document.getElementById('mainGrid');
+            grid.innerHTML = '';
+            const comm = document.getElementById('commentary');
+            comm.innerText = data.turn === myRole ? "YOUR TURN" : "ENEMY'S MOVE";
+            comm.style.color = data.turn === 'X' ? 'var(--neon-pink)' : 'var(--neon-purple)';
+
+            data.board.forEach((val, i) => {
+                const cell = document.createElement('div');
+                cell.className = `micro-cell ${val ? 'color-'+val : ''} ${val === 'BOX' ? 'mystery-box' : ''}`;
+                
+                // Nomad Fade
+                if(data.mode === 'nomad') {
+                    if(data.xMoves && data.xMoves.length === 3 && data.xMoves[0] === i) cell.classList.add('fade-out');
+                    if(data.oMoves && data.oMoves.length === 3 && data.oMoves[0] === i) cell.classList.add('fade-out');
+                }
+
+                cell.innerText = val === 'BOX' ? '?' : val;
+                cell.onclick = () => { if(data.turn === myRole && (val === '' || val === 'BOX')) play(i, data); };
+                grid.appendChild(cell);
+            });
+
+            if(data.turn === myRole && data.mode === 'mystery') startTimer();
+        }
+
+        function play(idx, data) {
+            let board = data.board;
+            let movesX = data.xMoves || [];
+            let movesO = data.oMoves || [];
+            let isBox = board[idx] === 'BOX';
+
+            if(isBox) {
+                handleBox(idx, data);
+                return;
+            }
+
+            if(data.mode === 'nomad') {
+                if(myRole === 'X') {
+                    if(movesX.length === 3) { let f = movesX.shift(); board[f] = ''; }
+                    movesX.push(idx);
+                } else {
+                    if(movesO.length === 3) { let f = movesO.shift(); board[f] = ''; }
+                    movesO.push(idx);
+                }
+            }
+
+            board[idx] = myRole;
+            let count = (data.moveCount || 0) + 1;
+            if(data.mode === 'mystery' && count % 5 === 0) spawnBox(board);
+
+            const win = checkWin(board, myRole);
+            db.ref('rooms/' + gameID).update({
+                board: board, xMoves: movesX, oMoves: movesO,
+                turn: myRole === 'X' ? 'O' : 'X', moveCount: count,
+                finalWinner: win ? myRole : ''
+            });
+        }
+
+        function handleBox(idx, data) {
+            document.getElementById('mysteryOverlay').style.display = 'flex';
+            setTimeout(() => {
+                document.getElementById('mysteryOverlay').style.display = 'none';
+                let board = data.board;
+                board[idx] = ''; // إزالة الصندوق
+                const rand = Math.random();
+                
+                if(rand < 0.5) { // هدية: حركة إضافية
+                    alert("MYSTERY: EXTRA MOVE!");
+                    db.ref('rooms/' + gameID).update({ board: board });
+                } else { // فخ: تبديل الدور
+                    alert("MYSTERY: TURN SKIPPED!");
+                    db.ref('rooms/' + gameID).update({ board: board, turn: myRole === 'X' ? 'O' : 'X' });
+                }
+            }, 1000);
+        }
+
+        function spawnBox(b) {
+            let empties = [];
+            b.forEach((v, i) => { if(v === '') empties.push(i); });
+            if(empties.length) b[empties[Math.floor(Math.random()*empties.length)]] = 'BOX';
+        }
+
+        function startTimer() {
+            clearInterval(timerInterval);
+            let time = 100;
+            timerInterval = setInterval(() => {
+                time -= 1;
+                document.getElementById('timer-bar').style.width = time + "%";
+                if(time <= 0) { clearInterval(timerInterval); /* يمكن إضافة لعب تلقائي هنا */ }
+            }, 100);
+        }
+
+        function checkWin(b, p) {
+            const lines = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+            return lines.some(l => l.every(i => b[i] === p));
+        }
+    </script>
+</body>
+</html>
